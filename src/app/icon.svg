@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="sprinto-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F59E0B" />
+      <stop offset="1" stop-color="#D97706" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="9" fill="url(#sprinto-bg)" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="8.5" stroke="rgba(255,255,255,0.28)" />
+  <path d="M11.5 10.5H22.5L19.5 15H8.5L11.5 10.5Z" fill="white" />
+  <path d="M12.5 17H23.5L20.5 21.5H9.5L12.5 17Z" fill="white" fill-opacity="0.86" />
+</svg>

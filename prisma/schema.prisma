@@ -1,0 +1,305 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum IssuePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
+enum ActivityAction {
+  ISSUE_CREATED
+  ISSUE_UPDATED
+  ISSUE_DELETED
+  STATUS_CHANGED
+  PRIORITY_CHANGED
+  ASSIGNEE_CHANGED
+  SPRINT_CHANGED
+  COMMENT_ADDED
+  SPRINT_CREATED
+  SPRINT_STARTED
+  SPRINT_COMPLETED
+  MEMBER_JOINED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  avatarUrl    String?
+  passwordHash String?
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships         ProjectMember[]
+  reportedIssues      Issue[]          @relation("IssueReporter")
+  assignedIssues      Issue[]          @relation("IssueAssignee")
+  comments            Comment[]
+  activityLogs        ActivityLog[]
+  uploadedAttachments TaskAttachment[]
+  notifications       Notification[]
+
+  @@index([email])
+}
+
+model Project {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  name         String
+  description  String?
+  template     String   @default("ENGINEERING")
+  inviteCode   String   @unique
+  issueCounter Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  members       ProjectMember[]
+  columns       WorkflowColumn[]
+  itemTypes     WorkItemType[]
+  sprints       Sprint[]
+  issues        Issue[]
+  activityLogs  ActivityLog[]
+  taskTemplates TaskTemplate[]
+
+  @@index([key])
+}
+
+model WorkflowColumn {
+  id          String   @id @default(cuid())
+  projectId   String
+  name        String
+  color       String   @default("#78716C")
+  position    Int
+  isCompleted Boolean  @default(false)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Issue[]
+
+  @@unique([projectId, name])
+  @@index([projectId, position])
+}
+
+model WorkItemType {
+  id        String  @id @default(cuid())
+  projectId String
+  name      String
+  color     String  @default("#F59E0B")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Issue[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  role      Role     @default(MEMBER)
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@index([projectId])
+}
+
+model Sprint {
+  id        String       @id @default(cuid())
+  projectId String
+  name      String
+  goal      String?
+  status    SprintStatus @default(PLANNED)
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues  Issue[]
+
+  @@index([projectId, status])
+}
+
+model Issue {
+  id          String        @id @default(cuid())
+  key         String
+  number      Int
+  title       String
+  description String?
+  columnId    String
+  priority    IssuePriority @default(MEDIUM)
+  typeId      String?
+  position    Int           @default(0)
+  projectId   String
+  sprintId    String?
+  reporterId  String
+  assigneeId  String?
+  dueDate     DateTime?
+  recurrence  String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  column       WorkflowColumn   @relation(fields: [columnId], references: [id], onDelete: Restrict)
+  type         WorkItemType?    @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  sprint       Sprint?          @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  reporter     User             @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  assignee     User?            @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  comments     Comment[]
+  activityLogs ActivityLog[]
+  subtasks     Subtask[]
+  attachments  TaskAttachment[]
+  blockedBy    TaskDependency[] @relation("BlockedTask")
+  blocking     TaskDependency[] @relation("BlockingTask")
+
+  @@unique([projectId, number])
+  @@unique([projectId, key])
+  @@index([projectId, columnId, position])
+  @@index([projectId, sprintId])
+  @@index([projectId, priority])
+  @@index([projectId, dueDate])
+  @@index([assigneeId])
+  @@index([assigneeId, dueDate])
+  @@index([createdAt])
+}
+
+model Subtask {
+  id          String   @id @default(cuid())
+  taskId      String
+  title       String
+  isCompleted Boolean  @default(false)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  task Issue @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, position])
+}
+
+model TaskDependency {
+  id             String   @id @default(cuid())
+  blockedTaskId  String
+  blockingTaskId String
+  createdAt      DateTime @default(now())
+
+  blockedTask  Issue @relation("BlockedTask", fields: [blockedTaskId], references: [id], onDelete: Cascade)
+  blockingTask Issue @relation("BlockingTask", fields: [blockingTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([blockedTaskId, blockingTaskId])
+}
+
+model TaskAttachment {
+  id           String   @id @default(cuid())
+  taskId       String
+  uploadedById String
+  type         String
+  title        String
+  url          String
+  fileSize     Int?
+  createdAt    DateTime @default(now())
+
+  task       Issue @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy User  @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  actorId   String?
+  projectId String?
+  type      String
+  message   String
+  link      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+}
+
+model TaskTemplate {
+  id                 String   @id @default(cuid())
+  projectId          String
+  name               String
+  defaultTitle       String
+  defaultDescription String?
+  typeId             String?
+  priority           String   @default("MEDIUM")
+  checklistJson      String   @default("[]")
+  createdAt          DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  body      String
+  issueId   String
+  authorId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  issue  Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([issueId, createdAt])
+}
+
+model ActivityLog {
+  id        String         @id @default(cuid())
+  projectId String
+  issueId   String?
+  actorId   String
+  action    ActivityAction
+  metadata  Json?
+  createdAt DateTime       @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issue   Issue?  @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([issueId, createdAt(sort: Desc)])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
