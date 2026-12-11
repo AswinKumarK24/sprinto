@@ -1,19 +1,19 @@
+import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { authConfig } from "@/auth.config";
 
-const SESSION_COOKIE_NAMES = [
-  "authjs.session-token",
-  "__Secure-authjs.session-token",
-  "next-auth.session-token",
-  "__Secure-next-auth.session-token",
-];
+const { auth } = NextAuth(authConfig);
 
-export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+function sanitizeCallbackUrl(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/";
+  }
+  return raw;
+}
 
-  const hasSessionCookie = SESSION_COOKIE_NAMES.some((name) =>
-    Boolean(request.cookies.get(name)?.value)
-  );
+export default auth((req) => {
+  const { pathname, search } = req.nextUrl;
+  const isAuthenticated = Boolean(req.auth?.user);
 
   const isAuthPage =
     pathname.startsWith("/login") ||
@@ -21,23 +21,38 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/forgot-password") ||
     pathname.startsWith("/reset-password");
 
-  if (!hasSessionCookie && !isAuthPage) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+  const isProtectedRoute =
+    pathname === "/" ||
+    pathname.startsWith("/projects") ||
+    pathname.startsWith("/join") ||
+    pathname.startsWith("/my-tasks");
+
+  if (!isAuthenticated && isProtectedRoute) {
+    const loginUrl = new URL("/login", req.url);
+    const fullTarget = `${pathname}${search}`;
+    loginUrl.searchParams.set("callbackUrl", fullTarget);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (hasSessionCookie && isAuthPage) {
-    const rawCallback = request.nextUrl.searchParams.get("callbackUrl");
-    const safeTarget =
-      rawCallback && rawCallback.startsWith("/") && !rawCallback.startsWith("//")
-        ? rawCallback
-        : "/";
-    return NextResponse.redirect(new URL(safeTarget, request.url));
+  if (
+    isAuthenticated &&
+    (pathname.startsWith("/login") || pathname.startsWith("/register"))
+  ) {
+    const safeTarget = sanitizeCallbackUrl(
+      req.nextUrl.searchParams.get("callbackUrl")
+    );
+    return NextResponse.redirect(new URL(safeTarget, req.url));
+  }
+
+  // Keep auth pages accessible when unauthenticated
+  if (!isAuthenticated && !isAuthPage && !isProtectedRoute) {
+    const loginUrl = new URL("/login", req.url);
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();
-}
+});
 
 export const config = {
   matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg).*)"],

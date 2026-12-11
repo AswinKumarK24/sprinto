@@ -17,9 +17,9 @@ function sanitizeCallbackUrl(raw?: string): string {
 export default async function RegisterPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string }>;
+  searchParams: Promise<{ callbackUrl?: string; error?: string }>;
 }) {
-  const { callbackUrl } = await searchParams;
+  const { callbackUrl, error } = await searchParams;
   const safeCallbackUrl = sanitizeCallbackUrl(callbackUrl);
 
   const user = await getCurrentUser();
@@ -27,10 +27,23 @@ export default async function RegisterPage({
     redirect(safeCallbackUrl);
   }
 
+  const hasGoogle = Boolean(
+    process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET
+  );
+  const hasGithub = Boolean(
+    process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET
+  );
+
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-transparent px-4 py-12">
       <div className="relative z-10 w-full max-w-[420px]">
-        <LoginForm initialMode="signup" callbackUrl={safeCallbackUrl} />
+        <LoginForm
+          initialMode="signup"
+          callbackUrl={safeCallbackUrl}
+          authError={error}
+          hasGoogle={hasGoogle}
+          hasGithub={hasGithub}
+        />
       </div>
     </main>
   );
